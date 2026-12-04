@@ -18,25 +18,69 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Classify changes
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import os, re, subprocess
+          event = os.environ['EVENT_NAME']
+          if event == 'pull_request':
+              base, head, sep = os.environ['PR_BASE'], os.environ['PR_HEAD'], '...'
+          elif event == 'push':
+              base, head, sep = os.environ['PUSH_BEFORE'], os.environ['PUSH_AFTER'], '..'
+          else:
+              base, head, sep = '', '', '..'
+          docs_only = False
+          if all(re.fullmatch(r'[0-9a-f]{40}', s) and int(s, 16) for s in (base, head)):
+              try:
+                  raw = subprocess.check_output(['git', 'diff', '--name-only', '--no-renames', '-z', base + sep + head, '--'])
+                  paths = [os.fsdecode(p) for p in raw.split(b'\0') if p]
+                  allowed = re.compile(r'(?:README\.md|docs/cloud-architecture\.svg|docs/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.md|screenshots/[A-Za-z0-9_-]+\.png)')
+                  docs_only = bool(paths) and all(allowed.fullmatch(p) for p in paths)
+              except subprocess.CalledProcessError:
+                  print('Comparison unavailable; full scan required.')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              f.write('docs_only=' + str(docs_only).lower() + '\n')
+          print('Documentation-only change; existing findings remain open.' if docs_only else 'Full infrastructure scan required.')
+          PY
 
       - name: Configure Python
+        if: steps.scope.outputs.docs_only != 'true'
         uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
       - name: Install Checkov
+        if: steps.scope.outputs.docs_only != 'true'
         run: pip install checkov==3.4.14
 
       - name: Scan Terraform infrastructure
+        if: steps.scope.outputs.docs_only != 'true'
         run: |
           mkdir -p reports
           checkov -d . --framework terraform \
             -o json > reports/checkov-ci-report.json
 
       - name: Upload security evidence
-        if: always()
+        if: always() && steps.scope.outputs.docs_only != 'true'
         uses: actions/upload-artifact@v7
         with:
           name: infrastructure-security-report
           path: reports/checkov-ci-report.json
           retention-days: 30
+
+      - name: Record documentation-only decision
+        if: steps.scope.outputs.docs_only == 'true'
+        run: |
+          echo 'Documentation-only update; infrastructure scan not performed.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Existing security findings remain open.' >> "$GITHUB_STEP_SUMMARY"
