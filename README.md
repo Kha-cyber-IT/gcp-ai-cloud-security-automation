@@ -20,6 +20,12 @@ I deployed Google Cloud infrastructure using Terraform and the Google Cloud CLI,
 
 GCP, Terraform, Checkov, Prowler, Python, Bash, Gemini 3.1 Flash-Lite, Cloud Storage and GitHub Actions.
 
+## Cloud architecture
+
+![GCP cloud architecture: infrastructure, security automation and independent GitHub CI](docs/cloud-architecture.svg)
+
+Terraform manages the network, firewall and VM. Cloud Storage was deployed using the Google Cloud CLI due to lab permissions. GitHub Actions checks infrastructure code separately from the live cloud and AI pipeline. The required security gate is configured on the protected main branch; two outstanding IaC findings still need review.
+
 ## Project workflow
 
 Terraform → security scanning → remediation → live verification → compliance mapping → AI recommendations → automated reporting.
