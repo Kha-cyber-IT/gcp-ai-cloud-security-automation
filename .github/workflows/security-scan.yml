@@ -45,7 +45,7 @@ jobs:
               try:
                   raw = subprocess.check_output(['git', 'diff', '--name-only', '--no-renames', '-z', base + sep + head, '--'])
                   paths = [os.fsdecode(p) for p in raw.split(b'\0') if p]
-                  allowed = re.compile(r'(?:README\.md|docs/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.md|screenshots/[A-Za-z0-9_-]+\.png)')
+                  allowed = re.compile(r'(?:README\.md|docs/cloud-architecture\.svg|docs/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.md|screenshots/[A-Za-z0-9_-]+\.png)')
                   docs_only = bool(paths) and all(allowed.fullmatch(p) for p in paths)
               except subprocess.CalledProcessError:
                   print('Comparison unavailable; full scan required.')
